@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DJI Mini 5 Pro 专业航点规划台</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./vendor/leaflet.css" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <section class="brand-block">
+          <p class="eyebrow">Mission Planner</p>
+          <h1>DJI Mini 5 Pro 专业航点规划台</h1>
+          <p class="lede">
+            面向航测、巡检、建筑环绕和五向建模的本地规划器。优先用免费地图，按实际电池续航和拍照策略来预算任务。
+          </p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>定位与地图</h2>
+            <span id="save-status">未保存</span>
+          </div>
+
+          <div class="status-strip">
+            <div>
+              <span class="status-label">地图中心</span>
+              <strong id="location-status">等待定位</strong>
+            </div>
+            <div class="button-row compact">
+              <button id="locate-map" class="ghost-btn" type="button">定位到当前城市</button>
+              <button id="center-latest-waypoint" class="ghost-btn" type="button">居中到最新航点</button>
+            </div>
+          </div>
+
+          <div class="measurement-strip">
+            <div>
+              <span class="status-label">测距工具</span>
+              <strong id="measure-status">未开始</strong>
+            </div>
+            <div class="button-row compact">
+              <button id="start-measure" class="ghost-btn" type="button">开始测距</button>
+              <button id="clear-measure" class="ghost-btn" type="button">清空测距</button>
+            </div>
+          </div>
+
+          <div class="button-row compact wrap">
+            <button id="undo-action" class="ghost-btn" type="button" title="撤销: Command/Ctrl + Z">撤销 Cmd/Ctrl+Z</button>
+            <button id="redo-action" class="ghost-btn" type="button" title="重做: Command/Ctrl + Y 或 Shift + Command/Ctrl + Z">重做 Cmd/Ctrl+Y</button>
+          </div>
+
+          <div class="status-strip">
+            <div>
+              <span class="status-label">起飞点 / Home Point</span>
+              <strong id="home-status">未设置</strong>
+            </div>
+            <div class="button-row compact">
+              <button id="start-home-point" class="ghost-btn" type="button">地图设起飞点</button>
+              <button id="use-map-center-home" class="ghost-btn" type="button">用地图中心</button>
+              <button id="clear-home-point" class="ghost-btn" type="button">清空</button>
+            </div>
+          </div>
+
+          <div class="grid two">
+            <label class="field">
+              <span>地图源</span>
+              <select id="basemap-select">
+                <option value="osm">OpenStreetMap 免费底图</option>
+                <option value="imagery">卫星地图 (Esri 实验)</option>
+                <option value="hybrid">混合模式 (卫星+标注)</option>
+                <option value="grid">本地工程网格</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>任务名称</span>
+              <input id="mission-name" type="text" value="Mini 5 Pro 专业任务" />
+            </label>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>飞行与电池</h2>
+          </div>
+
+          <div class="grid three">
+            <label class="field">
+              <span>电池版本</span>
+              <select id="battery-profile">
+                <option value="standard">短续航电池</option>
+                <option value="plus">长续航电池</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>短续航实飞 (min)</span>
+              <input id="standard-flight-minutes" type="number" min="10" step="1" value="27" />
+            </label>
+            <label class="field">
+              <span>长续航实飞 (min)</span>
+              <input id="plus-flight-minutes" type="number" min="10" step="1" value="42" />
+            </label>
+          </div>
+
+          <div class="grid three">
+            <label class="field">
+              <span>安全可用比例 (%)</span>
+              <input id="safe-window-ratio" type="number" min="40" max="95" step="1" value="75" />
+            </label>
+            <label class="field">
+              <span>飞行高度 (m)</span>
+              <input id="default-altitude" type="number" min="5" max="500" step="1" value="62" />
+            </label>
+            <label class="field">
+              <span>飞行速度 (m/s)</span>
+              <input id="default-speed" type="number" min="1" max="20" step="0.1" value="7.9" />
+            </label>
+          </div>
+
+          <div class="grid three">
+            <label class="field">
+              <span>云台角度 (°)</span>
+              <input id="default-gimbal-pitch" type="number" min="-90" max="30" step="1" value="-69" />
+            </label>
+            <label class="field">
+              <span>主航线角度 (°)</span>
+              <input id="route-angle" type="number" min="0" max="359" step="1" value="169" />
+            </label>
+            <label class="field">
+              <span>完成后动作</span>
+              <select id="completion-action">
+                <option value="return_home">返航</option>
+                <option value="hover">悬停</option>
+                <option value="land">降落</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>全局任务</h2>
+          </div>
+
+          <div class="grid three">
+            <label class="field">
+              <span>航向重叠率 (%)</span>
+              <input id="forward-overlap" type="number" min="40" max="95" step="1" value="80" />
+            </label>
+            <label class="field">
+              <span>旁向重叠率 (%)</span>
+              <input id="side-overlap" type="number" min="40" max="95" step="1" value="80" />
+            </label>
+          </div>
+
+          <div class="grid two">
+            <label class="field">
+              <span>每个文件最多航点</span>
+              <input id="max-waypoints" type="number" min="10" step="1" value="500" />
+            </label>
+            <label class="field">
+              <span>每个文件最少航点</span>
+              <input id="min-waypoints" type="number" min="2" step="1" value="20" />
+            </label>
+          </div>
+
+          <div class="toggle-grid">
+            <label class="checkbox-field">
+              <input id="crosshatch-enabled" type="checkbox" checked />
+              <span>自动生成交叉蛇型 / 交叉航线</span>
+            </label>
+            <label class="checkbox-field">
+              <input id="hide-vertices" type="checkbox" />
+              <span>隐藏顶点</span>
+            </label>
+            <label class="checkbox-field">
+              <input id="five-way-mode" type="checkbox" checked />
+              <span>建筑模式使用五向预设</span>
+            </label>
+          </div>
+
+          <div class="stats" id="mission-stats"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>区域与自动生成</h2>
+            <span id="draw-status">未绘制区域</span>
+          </div>
+
+          <div class="button-row wrap">
+            <button id="start-polygon" class="primary-btn" type="button">框选多边形</button>
+            <button id="undo-polygon-point" class="ghost-btn" type="button">撤回上一个点</button>
+            <button id="finish-polygon" class="ghost-btn" type="button">闭合多边形</button>
+            <button id="start-circle" class="ghost-btn" type="button">画圆形区域</button>
+            <button id="clear-region" class="danger-btn" type="button">清空区域</button>
+          </div>
+
+          <p class="hint">
+            提示：拖顶点可改形状，点边上的 <strong>+</strong> 可插点，拖回起点附近会自动吸附闭合，绘制时可用 Cmd/Ctrl+Z 回退。
+          </p>
+
+          <div class="grid three">
+            <label class="field">
+              <span>区域走法</span>
+              <select id="survey-pattern">
+                <option value="snake">蛇形填充</option>
+                <option value="rings">圆形同心环线</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>圆形半径 (m)</span>
+              <input id="circle-radius" type="number" min="10" step="1" value="120" />
+            </label>
+            <label class="field">
+              <span>建筑高度 (m)</span>
+              <input id="building-height" type="number" min="5" step="1" value="55" />
+            </label>
+            <label class="field">
+              <span>建筑密度层数</span>
+              <input id="building-density" type="number" min="2" max="8" step="1" value="4" />
+            </label>
+          </div>
+
+          <div class="grid three">
+            <label class="field">
+              <span>建筑环绕距离 (m)</span>
+              <input id="building-standoff" type="number" min="5" step="1" value="35" />
+            </label>
+            <label class="field">
+              <span>走廊宽度 (m)</span>
+              <input id="corridor-width" type="number" min="10" step="1" value="80" />
+            </label>
+            <label class="field">
+              <span>区域测量</span>
+              <input id="region-measurement" type="text" value="等待区域" readonly />
+            </label>
+          </div>
+
+          <div class="button-row wrap">
+            <button id="generate-survey" class="primary-btn" type="button">生成区域航测航线</button>
+            <button id="generate-corridor" class="ghost-btn" type="button">按测距线生成走廊航线</button>
+            <button id="generate-orbit" class="ghost-btn" type="button">生成建筑 3D 环绕</button>
+            <button id="generate-demo" class="ghost-btn" type="button">重置示例任务</button>
+            <button id="fit-route" class="ghost-btn" type="button">缩放到任务</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>相机设置</h2>
+          </div>
+
+          <div class="grid two">
+            <label class="field">
+              <span>相机型号</span>
+              <input id="camera-model" type="text" value="Mini 5 Pro 主广角" />
+            </label>
+            <label class="field">
+              <span>拍照模式</span>
+              <select id="photo-mode">
+                <option value="time">等时间隔拍照</option>
+                <option value="distance">等距离拍照</option>
+                <option value="waypoint">每航点拍照</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="grid three">
+            <label class="field">
+              <span id="interval-seconds-label">时间间隔 (s)</span>
+              <input id="interval-seconds" type="number" min="1" step="0.5" value="4" />
+            </label>
+            <label class="field">
+              <span id="interval-distance-label">距离间隔 (m)</span>
+              <input id="interval-distance" type="number" min="1" step="0.1" value="7.85" />
+            </label>
+            <label class="field">
+              <span id="burst-count-label">每次触发张数</span>
+              <input id="burst-count" type="number" min="1" step="1" value="1" />
+            </label>
+          </div>
+
+          <div class="grid two">
+            <label class="field">
+              <span>照片清晰度</span>
+              <select id="image-quality">
+                <option value="12mp_jpg">12MP JPG</option>
+                <option value="48mp_jpg" selected>48MP JPG</option>
+                <option value="48mp_raw_jpg">48MP RAW+JPG</option>
+              </select>
+            </label>
+            <div class="button-row compact">
+              <button id="apply-global-camera" class="ghost-btn" type="button">全局相机参数应用到所有航点</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>POI 目标中心</h2>
+          </div>
+
+          <div class="status-strip">
+            <div>
+              <span class="status-label">当前目标</span>
+              <strong id="poi-status">未设置</strong>
+            </div>
+            <div class="button-row compact">
+              <button id="start-poi" class="ghost-btn" type="button">在地图上设目标</button>
+              <button id="clear-poi" class="ghost-btn" type="button">清空目标</button>
+            </div>
+          </div>
+
+          <div class="grid two">
+            <label class="field">
+              <span>目标高度 (m)</span>
+              <input id="poi-altitude" type="number" min="0" max="500" step="1" value="35" />
+            </label>
+            <label class="field">
+              <span>POI 名称</span>
+              <input id="poi-label" type="text" value="建筑中心" />
+            </label>
+          </div>
+
+          <div class="button-row wrap">
+            <button id="use-region-center-as-poi" class="ghost-btn" type="button">用当前区域中心作为目标</button>
+            <button id="apply-poi-lock" class="primary-btn" type="button">全部航点朝向目标中心</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>高级执行与 DJI 导出</h2>
+          </div>
+
+          <div class="grid two">
+            <label class="field">
+              <span>飞向首航线方式</span>
+              <select id="fly-to-wayline-mode">
+                <option value="safely">安全模式 safely</option>
+                <option value="pointToPoint">点到点 pointToPoint</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>失联行为</span>
+              <select id="exit-on-rc-lost">
+                <option value="goContinue">继续执行任务</option>
+                <option value="executeLostAction">退出任务并执行失联动作</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="grid three">
+            <label class="field">
+              <span>失联动作</span>
+              <select id="execute-rc-lost-action">
+                <option value="hover">悬停</option>
+                <option value="goBack">返航</option>
+                <option value="landing">降落</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>起飞安全高度 (m)</span>
+              <input id="takeoff-security-height" type="number" min="2" max="500" step="1" value="20" />
+            </label>
+            <label class="field">
+              <span>过渡速度 (m/s)</span>
+              <input id="global-transition-speed" type="number" min="1" max="15" step="0.1" value="7.9" />
+            </label>
+          </div>
+
+          <div class="grid two">
+            <label class="field">
+              <span>航向路径模式</span>
+              <select id="heading-path-mode">
+                <option value="clockwise">顺时针</option>
+                <option value="counterClockwise">逆时针</option>
+              </select>
+            </label>
+            <label class="checkbox-field checkbox-card">
+              <input id="use-straight-line" type="checkbox" />
+              <span>严格直线连接航点</span>
+            </label>
+          </div>
+
+          <p class="hint">测绘、蛇形、走廊任务建议保持开启。DJI Fly 预览可能仍会画成弧线，但导出的 WPML 会优先写入直线参数。</p>
+
+          <div class="button-row wrap">
+            <button id="apply-global-flight" class="ghost-btn" type="button">全局飞行参数应用到所有航点</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>选中航点</h2>
+            <span id="selected-waypoint-label">未选中</span>
+          </div>
+
+          <div class="waypoint-summary">
+            <div class="measurement-strip">
+              <div>
+                <span class="status-label">上一段</span>
+                <strong id="wp-prev-distance">0 m</strong>
+              </div>
+              <div>
+                <span class="status-label">下一段</span>
+                <strong id="wp-next-distance">0 m</strong>
+              </div>
+            </div>
+
+            <div class="button-row wrap compact">
+              <button id="toggle-box-select" class="ghost-btn" type="button">开启框选航点</button>
+              <button id="clear-box-selection" class="ghost-btn" type="button">清空框选</button>
+              <button id="open-waypoint-menu" class="ghost-btn" type="button">打开航点菜单</button>
+            </div>
+
+            <p id="batch-selection-status" class="hint">未框选航点</p>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>任务质检与架次预览</h2>
+          </div>
+
+          <div id="quality-checks" class="quality-list"></div>
+          <div id="segment-preview" class="segment-list"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>导入导出</h2>
+          </div>
+
+          <div class="button-row wrap">
+            <button id="export-json" class="primary-btn" type="button">导出 JSON</button>
+            <button id="export-csv" class="ghost-btn" type="button">导出 CSV</button>
+            <button id="export-kml" class="ghost-btn" type="button">导出 KML</button>
+            <button id="export-report" class="ghost-btn" type="button">导出任务报告</button>
+            <button id="export-dji-kmz" class="ghost-btn" type="button">导出 DJI WPML KMZ</button>
+            <button id="export-dji-fly-bundle" class="ghost-btn" type="button">导出 DJI Fly 替换包</button>
+            <button id="export-segments" class="ghost-btn" type="button">导出裁分任务</button>
+            <button id="prune-waypoints" class="ghost-btn" type="button">删除多余航点</button>
+            <button id="clear-route" class="danger-btn" type="button">清空航线</button>
+            <button id="clear-all" class="danger-btn" type="button">全部清空</button>
+          </div>
+
+          <label class="upload-field" for="import-json">
+            <span>导入 JSON 任务文件</span>
+            <input id="import-json" type="file" accept=".json,application/json" />
+          </label>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>任务库</h2>
+          </div>
+
+          <div class="button-row wrap">
+            <button id="save-to-library" class="primary-btn" type="button">保存当前任务到任务库</button>
+          </div>
+
+          <div id="mission-library" class="library-list"></div>
+        </section>
+      </aside>
+
+      <main class="workspace">
+        <header class="workspace-head">
+          <div>
+            <p class="eyebrow">Flight Surface</p>
+            <h2>区域框选、交叉蛇型、建筑环绕、五向预设都在这里完成</h2>
+          </div>
+          <div class="legend">
+            <span><i class="legend-dot route"></i> 航线路径</span>
+            <span><i class="legend-dot active"></i> 当前选点</span>
+            <span><i class="legend-dot map"></i> 地图 / 区域</span>
+          </div>
+        </header>
+
+        <div id="map"></div>
+
+        <footer class="workspace-foot">
+          <p>
+            提示：绘制区域模式下点击地图是在画区域，不是在加航点。区域完成后再点击“生成区域航测航线”。
+          </p>
+        </footer>
+      </main>
+    </div>
+
+    <div id="waypoint-menu" class="waypoint-menu hidden" role="dialog" aria-label="航点右键菜单">
+      <div class="waypoint-menu-head">
+        <button id="close-waypoint-menu" class="ghost-btn waypoint-menu-close" type="button">关闭</button>
+        <div>
+          <p class="eyebrow">Waypoint Menu</p>
+          <h3 id="waypoint-menu-title">航点菜单</h3>
+        </div>
+      </div>
+
+      <div id="waypoint-editor" class="editor disabled">
+        <div class="grid two">
+          <label class="field">
+            <span>纬度</span>
+            <input id="wp-lat" type="number" step="0.000001" />
+          </label>
+          <label class="field">
+            <span>经度</span>
+            <input id="wp-lng" type="number" step="0.000001" />
+          </label>
+        </div>
+
+        <div class="grid three">
+          <label class="field">
+            <span>高度 (m)</span>
+            <input id="wp-altitude" type="number" step="1" />
+          </label>
+          <label class="field">
+            <span>速度 (m/s)</span>
+            <input id="wp-speed" type="number" step="0.1" />
+          </label>
+          <label class="field">
+            <span>机头朝向</span>
+            <input id="wp-heading" type="number" step="1" />
+          </label>
+        </div>
+
+        <div class="grid three">
+          <label class="field">
+            <span>云台角度 (°)</span>
+            <input id="wp-gimbal" type="number" step="1" />
+          </label>
+          <label class="field">
+            <span>动作类型</span>
+            <select id="wp-action-type">
+              <option value="capture">拍照</option>
+              <option value="hover">悬停</option>
+              <option value="poi">兴趣点</option>
+              <option value="custom">自定义</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>拍照覆盖</span>
+            <select id="wp-photo-mode">
+              <option value="inherit">继承全局</option>
+              <option value="time">时间间隔</option>
+              <option value="distance">距离间隔</option>
+              <option value="waypoint">此点拍照</option>
+              <option value="none">不拍照</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="grid two">
+          <label class="field">
+            <span id="wp-photo-interval-label">拍照间隔</span>
+            <input id="wp-photo-interval" type="number" step="0.1" />
+          </label>
+          <label class="field">
+            <span>画质覆盖</span>
+            <select id="wp-photo-quality">
+              <option value="inherit">继承全局</option>
+              <option value="12mp_jpg">12MP JPG</option>
+              <option value="48mp_jpg">48MP JPG</option>
+              <option value="48mp_raw_jpg">48MP RAW+JPG</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="grid two">
+          <label class="field">
+            <span>航点颜色</span>
+            <input id="wp-color" type="color" value="#1c867e" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>动作备注</span>
+          <input id="wp-action" type="text" placeholder="例如：每 4 秒拍照、对准建筑北侧、悬停检查" />
+        </label>
+
+        <div class="button-row wrap waypoint-menu-actions">
+          <button id="inherit-global-camera" class="ghost-btn" type="button">继承全局</button>
+          <button id="update-waypoint" class="primary-btn" type="button">保存航点</button>
+          <button id="delete-waypoint" class="danger-btn" type="button">删除航点</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="./vendor/leaflet.js"></script>
+    <script src="./vendor/jszip.min.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

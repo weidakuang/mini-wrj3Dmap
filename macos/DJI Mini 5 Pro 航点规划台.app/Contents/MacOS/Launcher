@@ -1,0 +1,37 @@
+#!/bin/zsh
+set -euo pipefail
+
+RESOURCE_DIR="$(cd "$(dirname "$0")/../Resources" && pwd)"
+PORT=18765
+LOG_FILE="${TMPDIR:-/tmp}/dji-waypoint-planner-launcher.log"
+
+ensure_fresh_server() {
+  local pids
+  pids="$(lsof -tiTCP:${PORT} -sTCP:LISTEN 2>/dev/null || true)"
+  if [[ -n "${pids}" ]]; then
+    if curl -fsS "http://127.0.0.1:${PORT}" >/dev/null 2>&1; then
+      return 0
+    fi
+    echo "发现失效的旧服务，准备重启: ${pids}" >>"$LOG_FILE"
+    echo "${pids}" | xargs kill >/dev/null 2>&1 || true
+    sleep 0.4
+  fi
+
+  (
+    cd "$RESOURCE_DIR"
+    nohup /usr/bin/env python3 serve_packaged.py >>"$LOG_FILE" 2>&1 </dev/null &
+  ) &
+}
+
+ensure_fresh_server
+
+for _ in {1..40}; do
+  if curl -fsS "http://127.0.0.1:${PORT}" >/dev/null 2>&1; then
+    open "http://127.0.0.1:${PORT}"
+    exit 0
+  fi
+  sleep 0.25
+done
+
+osascript -e 'display alert "DJI Mini 5 Pro 航点规划台" message "启动器已打开，但本地网页服务没有在预期时间内响应。" as warning'
+exit 1
